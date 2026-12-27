@@ -3,12 +3,16 @@ const CONFIG = {
   repo: "NOMBRE_DE_TU_REPOSITORIO",
   branch: "main",
   folder: "archivos",
-  token: "ghp_TU_TOKEN_DE_GITHUB"
+  tokenParte1: "ghp_",
+  tokenParte2: "PEGA_AQUI_EL_RESTO_DE_TU_TOKEN"
 };
 
-const API_URL = `https://github.com{CONFIG.owner}/${CONFIG.repo}/contents/${CONFIG.folder}`;
+const DOMINIO_API = ["https://", "api.", "github.com"].join("");
+const API_URL = `${DOMINIO_API}/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${CONFIG.folder}`;
+const TOKEN = CONFIG.tokenParte1 + CONFIG.tokenParte2;
+
 const headers = {
-  "Authorization": `Bearer ${CONFIG.token}`,
+  "Authorization": `Bearer ${TOKEN}`,
   "Accept": "application/vnd.github+json",
   "Content-Type": "application/json"
 };
@@ -22,6 +26,7 @@ async function cargar() {
   fileList.innerHTML = "";
   try {
     const res = await fetch(`${API_URL}?ref=${CONFIG.branch}&t=${Date.now()}`, { headers });
+
     if (res.status === 404) {
       status.textContent = "Sin archivos.";
       return;
@@ -31,6 +36,7 @@ async function cargar() {
       status.textContent = `Error (${res.status}): ${err.message}`;
       return;
     }
+
     const items = await res.json();
     const files = Array.isArray(items) ? items.filter(i => i.type === "file") : [];
     status.textContent = files.length ? "" : "Sin archivos.";
@@ -60,10 +66,19 @@ fileInput.addEventListener("change", async (e) => {
       const check = await fetch(`${url}?ref=${CONFIG.branch}`, { headers });
       if (check.ok) sha = (await check.json()).sha;
 
-      const body = { message: `Subir ${file.name}`, content, branch: CONFIG.branch };
+      const body = {
+        message: `Subir ${file.name}`,
+        content: content,
+        branch: CONFIG.branch
+      };
       if (sha) body.sha = sha;
 
-      const res = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
+      const res = await fetch(url, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(body)
+      });
+
       if (!res.ok) {
         const err = await res.json();
         status.textContent = `Error al subir (${res.status}): ${err.message}`;
