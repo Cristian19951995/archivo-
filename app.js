@@ -28,11 +28,11 @@ async function cargar() {
     }
     if (!res.ok) {
       const err = await res.json();
-      status.textContent = `Error al cargar (${res.status}): ${err.message}`;
+      status.textContent = `Error (${res.status}): ${err.message}`;
       return;
     }
     const items = await res.json();
-    const files = items.filter(i => i.type === "file");
+    const files = Array.isArray(items) ? items.filter(i => i.type === "file") : [];
     status.textContent = files.length ? "" : "Sin archivos.";
 
     files.forEach(f => {
@@ -41,7 +41,7 @@ async function cargar() {
       fileList.appendChild(li);
     });
   } catch (e) {
-    status.textContent = "Error de red: " + e.message;
+    status.textContent = "Error de conexión: " + e.message;
   }
 }
 
