@@ -1,32 +1,61 @@
 const CONFIG = {
-  owner: "TU_USUARIO_GITHUB",
-  repo: "NOMBRE_DE_TU_REPOSITORIO",
+  owner: "TU_USUARIO",
+  repo: "TU_REPOSITORIO",
   branch: "main",
-  folder: "archivos",
-  tokenParte1: "ghp_",
-  tokenParte2: "PEGA_AQUI_EL_RESTO_DE_TU_TOKEN"
+  folder: "archivos"
 };
 
 const DOMINIO_API = ["https://", "api.", "github.com"].join("");
 const API_URL = `${DOMINIO_API}/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${CONFIG.folder}`;
-const TOKEN = CONFIG.tokenParte1 + CONFIG.tokenParte2;
-
-const headers = {
-  "Authorization": `Bearer ${TOKEN}`,
-  "Accept": "application/vnd.github+json",
-  "Content-Type": "application/json"
-};
 
 const fileList = document.getElementById("fileList");
 const fileInput = document.getElementById("fileInput");
 const status = document.getElementById("status");
 
+function obtenerToken() {
+  let token = localStorage.getItem("gh_token");
+  if (!token) {
+    token = prompt("Pega aquí tu token nuevo de GitHub:");
+    if (token && token.trim()) {
+      token = token.trim();
+      localStorage.setItem("gh_token", token);
+    }
+  }
+  return token;
+}
+
+function getHeaders(token) {
+  return {
+    "Authorization": `Bearer ${token}`,
+    "Accept": "application/vnd.github+json",
+    "Content-Type": "application/json"
+  };
+}
+
+function pedirTokenManual() {
+  localStorage.removeItem("gh_token");
+  if (obtenerToken()) cargar();
+}
+
 async function cargar() {
+  const token = obtenerToken();
+  if (!token) {
+    status.innerHTML = `Falta el token. <a href="#" onclick="pedirTokenManual(); return false;">Toca aquí para pegarlo</a>`;
+    return;
+  }
+
   status.textContent = "Cargando...";
   fileList.innerHTML = "";
-  try {
-    const res = await fetch(`${API_URL}?ref=${CONFIG.branch}&t=${Date.now()}`, { headers });
 
+  try {
+    const res = await fetch(`${API_URL}?ref=${CONFIG.branch}&t=${Date.now()}`, {
+      headers: getHeaders(token)
+    });
+
+    if (res.status === 401) {
+      status.innerHTML = `Token inválido o vencido. <a href="#" onclick="pedirTokenManual(); return false;">Pegar otro token</a>`;
+      return;
+    }
     if (res.status === 404) {
       status.textContent = "Sin archivos.";
       return;
@@ -54,6 +83,14 @@ async function cargar() {
 fileInput.addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+
+  const token = obtenerToken();
+  if (!token) {
+    status.innerHTML = `Falta el token. <a href="#" onclick="pedirTokenManual(); return false;">Toca aquí para pegarlo</a>`;
+    fileInput.value = "";
+    return;
+  }
+
   status.textContent = `Subiendo ${file.name}...`;
 
   const reader = new FileReader();
@@ -61,6 +98,7 @@ fileInput.addEventListener("change", async (e) => {
     try {
       const content = reader.result.split(",")[1];
       const url = `${API_URL}/${encodeURIComponent(file.name)}`;
+      const headers = getHeaders(token);
       let sha = null;
 
       const check = await fetch(`${url}?ref=${CONFIG.branch}`, { headers });
