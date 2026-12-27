@@ -1,11 +1,10 @@
-// --- CONFIGURACIÓN DE SUPABASE (Pega tus datos aquí) ---
-const SUPABASE_URL = 'https://TU_PROYECTO.supabase.co';
-const SUPABASE_KEY = 'TU_ANON_PUBLIC_KEY';
-const BUCKET_NAME = 'archivos';
+// --- CONFIGURACIÓN DE TU REPOSITORIO GITHUB ---
+const GITHUB_USER = 'TU_USUARIO_GITHUB';
+const GITHUB_REPO = 'NOMBRE_DE_TU_REPOSITORIO';
+const GITHUB_TOKEN = 'TU_TOKEN_DE_GITHUB';
+const CARPETA_REPO = 'archivos';
 
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-// Referencias del DOM
+// Elementos DOM
 const filesGrid = document.getElementById('filesGrid');
 const searchInput = document.getElementById('searchInput');
 const filterBtns = document.querySelectorAll('.filter-btn');
@@ -19,7 +18,6 @@ const resumenStorage = document.getElementById('resumenStorage');
 let todosLosArchivos = [];
 let categoriaActual = 'todos';
 
-// Utilidades
 function mostrarAlerta(texto, tipo = 'ok') {
     alertaBox.textContent = texto;
     alertaBox.className = `alert alert-${tipo}`;
@@ -46,31 +44,56 @@ function obtenerCategoria(nombre) {
     return 'otro';
 }
 
-// 1. Cargar y mostrar archivos desde Supabase
+function archivoABase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = error => reject(error);
+        reader.readAsDataURL(file);
+    });
+}
+
+// 1. Cargar archivos desde GitHub
 async function cargarArchivos() {
     btnActualizar.disabled = true;
     btnActualizar.textContent = '⏳ Actualizando...';
 
-    const { data, error } = await supabaseClient.storage
-        .from(BUCKET_NAME)
-        .list('', { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+    try {
+        const res = await fetch(`https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${CARPETA_REPO}?t=${Date.now()}`, {
+            headers: {
+                'Authorization': `Bearer ${GITHUB_TOKEN}`,
+                'Accept': 'application/vnd.github.v3+json'
+            }
+        });
 
-    btnActualizar.disabled = false;
-    btnActualizar.textContent = '🔄 Actualizar nube';
+        btnActualizar.disabled = false;
+        btnActualizar.textContent = '🔄 Actualizar desde GitHub';
 
-    if (error) {
-        mostrarAlerta('Error al conectar con Supabase: ' + error.message, 'error');
-        return;
+        if (res.status === 404) {
+            todosLosArchivos = [];
+            resumenStorage.innerHTML = `0 archivos<br>0 B en repo`;
+            renderizarTarjetas();
+            return;
+        }
+
+        if (!res.ok) {
+            throw new Error('Revisa que el usuario, repositorio y token en app.js sean correctos.');
+        }
+
+        const data = await res.json();
+        todosLosArchivos = Array.isArray(data)
+            ? data.filter(item => item.type === 'file' && item.name !== '.gitkeep')
+            : [];
+
+        const pesoTotal = todosLosArchivos.reduce((acc, f) => acc + (f.size || 0), 0);
+        resumenStorage.innerHTML = `${todosLosArchivos.length} archivos<br>${formatearTamano(pesoTotal)} en repo`;
+
+        renderizarTarjetas();
+    } catch (err) {
+        btnActualizar.disabled = false;
+        btnActualizar.textContent = '🔄 Actualizar desde GitHub';
+        mostrarAlerta(err.message, 'error');
     }
-
-    // Filtrar archivos ocultos del sistema
-    todosLosArchivos = (data || []).filter(f => f.name !== '.emptyFolderPlaceholder');
-
-    // Actualizar estadísticas del panel lateral
-    const pesoTotal = todosLosArchivos.reduce((acc, f) => acc + (f.metadata?.size || 0), 0);
-    resumenStorage.innerHTML = `${todosLosArchivos.length} archivos<br>${formatearTamano(pesoTotal)} usados`;
-
-    renderizarTarjetas();
 }
 
 function renderizarTarjetas() {
@@ -82,20 +105,18 @@ function renderizarTarjetas() {
     });
 
     if (filtrados.length === 0) {
-        filesGrid.innerHTML = `<div class="empty-box">No hay archivos para mostrar.</div>`;
+        filesGrid.innerHTML = `<div class="empty-box">No hay archivos guardados todavía.</div>`;
         return;
     }
 
     filesGrid.innerHTML = filtrados.map(f => {
-        const { data: urlData } = supabaseClient.storage.from(BUCKET_NAME).getPublicUrl(f.name);
-        const publicUrl = urlData.publicUrl;
         const ext = f.name.includes('.') ? f.name.split('.').pop().toUpperCase() : 'FILE';
         const categoria = obtenerCategoria(f.name);
-        const peso = formatearTamano(f.metadata?.size || 0);
-        const fecha = f.created_at ? new Date(f.created_at).toLocaleDateString('es-ES') : '';
+        const peso = formatearTamano(f.size);
+        const downloadUrl = f.download_url;
 
         const previewHtml = categoria === 'imagen'
-            ? `<img src="${publicUrl}" alt="${f.name}" loading="lazy">`
+            ? `<img src="${downloadUrl}" alt="${f.name}" loading="lazy">`
             : `<span class="ext-badge">${ext}</span>`;
 
         return `
@@ -103,19 +124,19 @@ function renderizarTarjetas() {
                 <div class="card-preview">${previewHtml}</div>
                 <div class="card-body">
                     <div class="card-title" title="${f.name}">${f.name}</div>
-                    <div class="card-meta">${peso} • ${fecha}</div>
+                    <div class="card-meta">${peso}</div>
                 </div>
                 <div class="card-actions">
-                    <a href="${publicUrl}" target="_blank" class="btn">Ver</a>
-                    <a href="${publicUrl}?download=" class="btn btn-primary">Bajar</a>
-                    <button onclick="eliminarArchivo('${f.name}')" class="btn btn-danger">Borrar</button>
+                    <a href="${downloadUrl}" target="_blank" class="btn">Ver</a>
+                    <a href="${downloadUrl}" download="${f.name}" class="btn btn-primary">Bajar</a>
+                    <button onclick="eliminarArchivo('${f.name}', '${f.sha}')" class="btn btn-danger">Borrar</button>
                 </div>
             </div>
         `;
     }).join('');
 }
 
-// 2. Subir archivos
+// 2. Subir archivos a GitHub
 uploadForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const archivos = fileInput.files;
@@ -125,44 +146,77 @@ uploadForm.addEventListener('submit', async (e) => {
     btnSubir.textContent = 'Subiendo...';
 
     let subidos = 0;
-    for (const file of archivos) {
-        const nombreLimpio = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-        const { error } = await supabaseClient.storage
-            .from(BUCKET_NAME)
-            .upload(nombreLimpio, file);
 
-        if (!error) subidos++;
+    for (const file of archivos) {
+        if (file.size > 25 * 1024 * 1024) {
+            mostrarAlerta(`"${file.name}" supera los 25 MB permitidos por GitHub.`, 'error');
+            continue;
+        }
+
+        try {
+            const base64Content = await archivoABase64(file);
+            const nombreLimpio = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+            const ruta = `${CARPETA_REPO}/${nombreLimpio}`;
+
+            const res = await fetch(`https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${ruta}`, {
+                method: 'PUT',
+                headers: {
+                    'Authorization': `Bearer ${GITHUB_TOKEN}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    message: `Subir archivo: ${nombreLimpio}`,
+                    content: base64Content
+                })
+            });
+
+            if (res.ok) subidos++;
+        } catch (err) {
+            console.error(err);
+        }
     }
 
     btnSubir.disabled = false;
-    btnSubir.textContent = '+ Subir';
+    btnSubir.textContent = '+ Subir a GitHub';
     fileInput.value = '';
 
     if (subidos > 0) {
-        mostrarAlerta(`Se subieron ${subidos} archivo(s) correctamente.`, 'ok');
+        mostrarAlerta(`Se guardaron ${subidos} archivo(s) en GitHub.`, 'ok');
         cargarArchivos();
-    } else {
-        mostrarAlerta('No se pudo subir. Verifica que el bucket sea público y tenga permisos INSERT.', 'error');
     }
 });
 
-// 3. Eliminar archivo
-window.eliminarArchivo = async (nombre) => {
-    if (!confirm(`¿Seguro que quieres borrar "${nombre}"?`)) return;
+// 3. Eliminar archivo de GitHub
+window.eliminarArchivo = async (nombre, sha) => {
+    if (!confirm(`¿Eliminar "${nombre}" de GitHub?`)) return;
 
-    const { error } = await supabaseClient.storage
-        .from(BUCKET_NAME)
-        .remove([nombre]);
+    const ruta = `${CARPETA_REPO}/${nombre}`;
 
-    if (error) {
-        mostrarAlerta('Error al borrar: ' + error.message, 'error');
-    } else {
-        mostrarAlerta('Archivo eliminado.', 'ok');
-        cargarArchivos();
+    try {
+        const res = await fetch(`https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${ruta}`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${GITHUB_TOKEN}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                message: `Eliminar archivo: ${nombre}`,
+                sha: sha
+            })
+        });
+
+        if (res.ok) {
+            mostrarAlerta('Archivo eliminado.', 'ok');
+            cargarArchivos();
+        } else {
+            mostrarAlerta('No se pudo eliminar el archivo.', 'error');
+        }
+    } catch (err) {
+        mostrarAlerta('Error de red al eliminar.', 'error');
     }
 };
 
-// Eventos de filtros y actualización
+// Eventos
 searchInput.addEventListener('input', renderizarTarjetas);
 
 filterBtns.forEach(btn => {
@@ -176,5 +230,5 @@ filterBtns.forEach(btn => {
 
 btnActualizar.addEventListener('click', cargarArchivos);
 
-// Iniciar carga
+// Carga automática al abrir
 cargarArchivos();
