@@ -26,6 +26,11 @@ async function cargar() {
       status.textContent = "Sin archivos.";
       return;
     }
+    if (!res.ok) {
+      const err = await res.json();
+      status.textContent = `Error al cargar (${res.status}): ${err.message}`;
+      return;
+    }
     const items = await res.json();
     const files = items.filter(i => i.type === "file");
     status.textContent = files.length ? "" : "Sin archivos.";
@@ -35,8 +40,8 @@ async function cargar() {
       li.innerHTML = `<span>${f.name}</span><a href="${f.download_url}" target="_blank">Ver</a>`;
       fileList.appendChild(li);
     });
-  } catch {
-    status.textContent = "Error al cargar.";
+  } catch (e) {
+    status.textContent = "Error de red: " + e.message;
   }
 }
 
@@ -47,20 +52,29 @@ fileInput.addEventListener("change", async (e) => {
 
   const reader = new FileReader();
   reader.onload = async () => {
-    const content = reader.result.split(",")[1];
-    const url = `${API_URL}/${encodeURIComponent(file.name)}`;
-    let sha = null;
+    try {
+      const content = reader.result.split(",")[1];
+      const url = `${API_URL}/${encodeURIComponent(file.name)}`;
+      let sha = null;
 
-    const check = await fetch(url, { headers });
-    if (check.ok) sha = (await check.json()).sha;
+      const check = await fetch(`${url}?ref=${CONFIG.branch}`, { headers });
+      if (check.ok) sha = (await check.json()).sha;
 
-    const body = { message: `Subir ${file.name}`, content, branch: CONFIG.branch };
-    if (sha) body.sha = sha;
+      const body = { message: `Subir ${file.name}`, content, branch: CONFIG.branch };
+      if (sha) body.sha = sha;
 
-    const res = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
-    status.textContent = res.ok ? "" : "Error al subir.";
+      const res = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
+      if (!res.ok) {
+        const err = await res.json();
+        status.textContent = `Error al subir (${res.status}): ${err.message}`;
+      } else {
+        status.textContent = "";
+        cargar();
+      }
+    } catch (e) {
+      status.textContent = "Error al subir: " + e.message;
+    }
     fileInput.value = "";
-    cargar();
   };
   reader.readAsDataURL(file);
 });
