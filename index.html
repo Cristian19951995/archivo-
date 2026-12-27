@@ -5,8 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mi Nube en GitHub</title>
     <link rel="stylesheet" href="styles.css">
-    <!-- Librería oficial de Supabase -->
-    <script src="https://jsdelivr.net"></script>
 </head>
 <body>
 
@@ -14,7 +12,7 @@
     <!-- BARRA LATERAL -->
     <aside class="sidebar">
         <div>
-            <div class="brand">☁️ Mi Nube</div>
+            <div class="brand">☁️ Mi Nube GitHub</div>
             <div class="nav-label">Categorías</div>
             <button class="filter-btn active" data-filter="todos">Todos los archivos</button>
             <button class="filter-btn" data-filter="imagen">Imágenes</button>
@@ -32,7 +30,7 @@
 
         <div class="sidebar-footer">
             <button id="btnActualizar" class="btn" style="width: 100%;">
-                🔄 Actualizar nube
+                🔄 Actualizar desde GitHub
             </button>
         </div>
     </aside>
@@ -44,15 +42,13 @@
 
             <form id="uploadForm" class="upload-form-inline">
                 <input type="file" id="fileInput" multiple required style="font-size: 0.85rem;">
-                <button type="submit" id="btnSubir" class="btn btn-primary">+ Subir</button>
+                <button type="submit" id="btnSubir" class="btn btn-primary">+ Subir a GitHub</button>
             </form>
         </div>
 
         <div id="alertaBox" class="alert" style="display: none;"></div>
 
-        <div id="filesGrid" class="files-grid">
-            <!-- Las tarjetas se generan automáticamente aquí -->
-        </div>
+        <div id="filesGrid" class="files-grid"></div>
     </main>
 </div>
 
